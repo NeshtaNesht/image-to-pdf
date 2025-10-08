@@ -1,0 +1,13 @@
+{
+  "name": "Image to PDF",
+  "short_name": "Img2PDF",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "description": "Конвертация изображений в PDF прямо в браузере.",
+  "icons": [
+    { "src": "/icons/icon-100.png", "sizes": "100x100", "type": "image/png" }
+  ]
+}
