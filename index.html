@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Преобразование картинок в PDF — только фронтенд</title>
+  <meta name="theme-color" content="#0b1020" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin>
+  <style>
+    :root {
+      --bg: #0b1020; --panel:#121933; --text:#e7ecff; --muted:#9aa7c7; --accent:#7aa2ff; --accent2:#6efae9; --danger:#ff6b6b;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji"; background: linear-gradient(180deg, #0b1020, #0b0f1a); color: var(--text); }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 24px; }
+    h1 { font-size: 28px; margin: 0 0 16px; letter-spacing: 0.2px; }
+    .card { background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02)); border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius); padding: 18px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+    .grid { display: grid; gap: 16px; grid-template-columns: 1.3fr .7fr; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+    .dropzone { border: 2px dashed rgba(122,162,255,0.6); border-radius: var(--radius); padding: 16px; text-align: center; background: rgba(122,162,255,0.07); transition: 0.2s; }
+    .dropzone.dragover { background: rgba(110,250,233,0.12); border-color: var(--accent2); }
+    .dropzone input { display: none; }
+    .dz-title { font-weight: 600; margin-bottom: 6px; }
+    .dz-sub { color: var(--muted); font-size: 14px; }
+    /* Full‑window DnD highlight */
+    .dropmask { position: fixed; inset: 0; background: rgba(110,250,233,0.08); border: 2px dashed var(--accent2); pointer-events: none; opacity: 0; transition: opacity .15s; }
+    .dropmask.active { opacity: 1; }
+    .dropzone.dragover { background: rgba(110,250,233,0.12); border-color: var(--accent2); }
+    .dropzone input { display: none; }
+    .dz-title { font-weight: 600; margin-bottom: 6px; }
+    .dz-sub { color: var(--muted); font-size: 14px; }
+
+    .thumbs { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+    .thumb { background: var(--panel); border-radius: 12px; border: 1px solid rgba(255,255,255,0.06); overflow: hidden; position: relative; cursor: grab; }
+    .thumb.dragging { opacity: 0.6; }
+    .thumb img { width: 100%; height: 120px; object-fit: cover; display: block; }
+    .thumb .meta { padding: 8px; font-size: 12px; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .thumb .remove { border: none; background: transparent; color: var(--danger); cursor: pointer; font-size: 12px; }
+
+    .controls { display: grid; gap: 12px; grid-template-columns: repeat(2, 1fr); }
+    .controls label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+    .controls select, .controls input[type="number"], .controls input[type="range"], .controls input[type="text"] { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.04); color: var(--text); }
+    .controls .range-val { font-size: 12px; color: var(--muted); text-align: right; }
+
+    .fit-toggle { display: flex; gap: 8px; }
+    .fit-toggle button { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.04); color: var(--text); cursor: pointer; }
+    .fit-toggle button.active { outline: 2px solid var(--accent2); }
+
+    .actions { display: flex; gap: 10px; margin-top: 14px; }
+    .btn { padding: 12px 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); background: linear-gradient(180deg, rgba(110,250,233,0.15), rgba(110,250,233,0.06)); color: var(--text); cursor: pointer; font-weight: 600; }
+    .btn.secondary { background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03)); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .progress { height: 10px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; }
+    .progress > div { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width 0.2s; }
+
+    .hint { color: var(--muted); font-size: 13px; margin-top: 10px; }
+    footer { margin-top: 22px; color: var(--muted); font-size: 12px; }
+    code.k { background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Преобразование картинок → PDF (без бэкенда)</h1>
+    <div class="grid">
+      <section class="card">
+        <div id="dropzone" class="dropzone">
+          <label>
+            <div class="dz-title">Перетащите изображения сюда</div>
+            <div class="dz-sub">или <u>выберите файлы</u> (PNG, JPG, JPEG, WebP)</div>
+            <input id="fileInput" type="file" accept="image/png,image/jpeg,image/jpg,image/webp" multiple>
+          </label>
+        </div>
+        <div id="thumbs" class="thumbs" aria-live="polite"></div>
+      </section>
+
+      <aside class="card">
+        <div class="controls">
+          <label>Размер страницы
+            <select id="pageSize">
+              <option value="a4">A4 (210×297 мм)</option>
+              <option value="letter">Letter (216×279 мм)</option>
+              <option value="legal">Legal (216×356 мм)</option>
+              <option value="a3">A3 (297×420 мм)</option>
+            </select>
+          </label>
+          <label>Ориентация
+            <select id="orientation">
+              <option value="auto">Авто (по изображению)</option>
+              <option value="p">Книжная</option>
+              <option value="l">Альбомная</option>
+            </select>
+          </label>
+          <label>Поля, мм
+            <input id="margin" type="number" inputmode="decimal" step="1" min="0" value="10" />
+          </label>
+          <label>Имя файла
+            <input id="filename" type="text" value="images.pdf" />
+          </label>
+          <label>Качество JPEG
+            <input id="quality" type="range" min="40" max="95" value="85" />
+            <div class="range-val"><span id="qualityVal">85</span>%</div>
+          </label>
+          <label>Масштабирование
+            <div class="fit-toggle" role="group" aria-label="Fit mode">
+              <button id="fitContain" class="active" type="button">Вписать</button>
+              <button id="fitCover" type="button">Заполнить</button>
+            </div>
+          </label>
+        </div>
+        <div class="actions">
+          <button id="clearBtn" class="btn secondary" type="button">Очистить</button>
+          <button id="makeBtn" class="btn" type="button" disabled>Собрать PDF</button>
+        </div>
+        <div class="hint">Все происходит в браузере: файлы никуда не загружаются. Для корректного поворота используется <code class="k">createImageBitmap({ imageOrientation: "from-image" })</code>, где поддерживается.</div>
+        <div class="hint">Подсказка: чтобы сортировать страницы, перетаскивайте карточки изображений.</div>
+        <div class="hint">iOS может переименовывать загруженные файлы — это поведение Safari.</div>
+        <div class="hint">HEIC/HEIF не поддерживаются большинством браузеров без конвертации.</div>
+        <div class="hint">Большие исходники → большой PDF. Уменьшайте качество/поля при необходимости.</div>
+        <div style="margin-top:12px" class="progress" aria-hidden="true"><div id="bar"></div></div>
+      </aside>
+    </div>
+
+    <div id="dropmask" class="dropmask" aria-hidden="true"></div>
+
+    <footer>
+      Сделано в учебных целях. Библиотека: jsPDF. Код — один HTML-файл, можно разместить на GitHub Pages/Netlify.
+      <br>Готово к установке как PWA: добавлены <code class="k">/manifest.webmanifest</code> и <code class="k">/sw.js</code> (см. шаблоны внизу файла).
+    </footer>
+  </div>
+
+  <!-- jsPDF -->
+  <script src="https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script>
+    const state = { files: [] }; // [{file, url, name, type}]
+    const $drop = document.getElementById('dropzone');
+    const $input = document.getElementById('fileInput');
+    const $dropmask = document.getElementById('dropmask');
+    const $thumbs = document.getElementById('thumbs');
+    const $make = document.getElementById('makeBtn');
+    const $clear = document.getElementById('clearBtn');
+    const $bar = document.getElementById('bar');
+
+    const $pageSize = document.getElementById('pageSize');
+    const $orientation = document.getElementById('orientation');
+    const $margin = document.getElementById('margin');
+    const $filename = document.getElementById('filename');
+    const $quality = document.getElementById('quality');
+    const $qualityVal = document.getElementById('qualityVal');
+    const $fitContain = document.getElementById('fitContain');
+    const $fitCover = document.getElementById('fitCover');
+
+    let fitMode = 'contain';
+
+    $quality.addEventListener('input', () => { $qualityVal.textContent = $quality.value; });
+    $fitContain.addEventListener('click', () => { fitMode = 'contain'; $fitContain.classList.add('active'); $fitCover.classList.remove('active'); });
+    $fitCover.addEventListener('click', () => { fitMode = 'cover'; $fitCover.classList.add('active'); $fitContain.classList.remove('active'); });
+
+    // Drag & drop
+    ['dragenter','dragover'].forEach(ev => $drop.addEventListener(ev, e => { e.preventDefault(); e.dataTransfer.dropEffect='copy'; $drop.classList.add('dragover'); }));
+    ['dragleave','drop'].forEach(ev => $drop.addEventListener(ev, e => { e.preventDefault(); if(ev==='drop'){ handleFiles(e.dataTransfer.files); } $drop.classList.remove('dragover'); }));
+    $input.addEventListener('change', e => handleFiles(e.target.files));
+
+    // Full-window drag & drop (files anywhere)
+    let dragCounter = 0;
+    window.addEventListener('dragenter', e => { e.preventDefault(); dragCounter++; $dropmask.classList.add('active'); });
+    window.addEventListener('dragover', e => { e.preventDefault(); });
+    window.addEventListener('dragleave', e => { e.preventDefault(); dragCounter = Math.max(0, dragCounter-1); if(dragCounter===0) $dropmask.classList.remove('active'); });
+    window.addEventListener('drop', e => { e.preventDefault(); dragCounter = 0; $dropmask.classList.remove('active'); if(e.dataTransfer?.files?.length){ handleFiles(e.dataTransfer.files); } });
+
+    function handleFiles(fileList){
+      const accepted = ['image/png','image/jpeg','image/jpg','image/webp'];
+      const added = [...fileList].filter(f => accepted.includes(f.type));
+      if(!added.length) return;
+      for(const f of added){
+        const url = URL.createObjectURL(f);
+        state.files.push({ file: f, url, name: f.name, type: f.type });
+      }
+      renderThumbs();
+    }
+
+    function renderThumbs(){
+      $thumbs.innerHTML = '';
+      state.files.forEach((item, idx) => {
+        const card = document.createElement('div');
+        card.className = 'thumb';
+        card.draggable = true;
+        card.dataset.index = idx;
+        card.innerHTML = `<img alt="${item.name}" src="${item.url}"><div class="meta"><span>${item.name}</span><button class="remove" title="Удалить">Удалить</button></div>`;
+        card.querySelector('.remove').addEventListener('click', () => { URL.revokeObjectURL(item.url); state.files.splice(idx,1); renderThumbs(); });
+        // drag reorder
+        card.addEventListener('dragstart', e => { card.classList.add('dragging'); e.dataTransfer.setData('text/plain', idx); });
+        card.addEventListener('dragend', () => card.classList.remove('dragging'));
+        card.addEventListener('dragover', e => { e.preventDefault(); });
+        card.addEventListener('drop', e => {
+          e.preventDefault();
+          const from = Number(e.dataTransfer.getData('text/plain'));
+          const to = idx;
+          if(from===to) return;
+          const [moved] = state.files.splice(from,1);
+          state.files.splice(to,0,moved);
+          renderThumbs();
+        });
+        $thumbs.appendChild(card);
+      });
+      $make.disabled = state.files.length === 0;
+    }
+
+    $clear.addEventListener('click', () => {
+      state.files.forEach(it => URL.revokeObjectURL(it.url));
+      state.files = []; renderThumbs(); $bar.style.width = '0%';
+    });
+
+    $make.addEventListener('click', async () => {
+      if(state.files.length === 0) return;
+      $make.disabled = true;
+      $bar.style.width = '0%';
+      try {
+        const { jsPDF } = window.jspdf;
+        const fmt = $pageSize.value; // e.g. 'a4'
+
+        // helper to pick orientation per image if auto
+        const pickOrientation = (w,h) => {
+          if($orientation.value === 'p') return 'portrait';
+          if($orientation.value === 'l') return 'landscape';
+          return w >= h ? 'landscape' : 'portrait';
+        };
+
+        // Prepare first image to init the doc with right orientation
+        const firstImg = await loadBitmap(state.files[0].file);
+        let doc = new jsPDF({ unit: 'mm', format: fmt, orientation: pickOrientation(firstImg.width, firstImg.height) });
+        await addImageToDoc(doc, firstImg, 0, true);
+
+        for(let i=1; i<state.files.length; i++){
+          const bmp = await loadBitmap(state.files[i].file);
+          doc.addPage(fmt, pickOrientation(bmp.width, bmp.height));
+          await addImageToDoc(doc, bmp, i, false);
+        }
+
+        const name = ($filename.value || 'images.pdf').replace(/\s+/g,'_');
+        doc.save(name);
+      } catch (err){
+        alert('Ошибка: ' + (err?.message || err));
+        console.error(err);
+      } finally {
+        $make.disabled = false;
+        setTimeout(()=> $bar.style.width = '0%', 600);
+      }
+    });
+
+    async function loadBitmap(file){
+      const blob = file instanceof Blob ? file : new Blob([file], { type: file.type || 'image/jpeg' });
+      // Use createImageBitmap with EXIF orientation when available
+      if('createImageBitmap' in window){
+        try {
+          return await createImageBitmap(blob, { imageOrientation: 'from-image' });
+        } catch {
+          // fallback below
+        }
+      }
+      const img = await new Promise((res, rej) => { const im = new Image(); im.onload=()=>res(im); im.onerror=rej; im.src=URL.createObjectURL(blob); });
+      return img;
+    }
+
+    async function addImageToDoc(doc, bitmap, index, isFirst){
+      const mm = 1; // unit is mm in jsPDF
+      const margin = Math.max(0, Number($margin.value) || 0);
+      const pageW = doc.internal.pageSize.getWidth();
+      const pageH = doc.internal.pageSize.getHeight();
+      const boxW = pageW - margin*2;
+      const boxH = pageH - margin*2;
+
+      // Compute target size (contain/cover)
+      const imgW = bitmap.width; const imgH = bitmap.height;
+      const rImg = imgW / imgH; const rBox = boxW / boxH;
+      let w = boxW, h = boxH;
+      if(fitMode === 'contain'){
+        if(rImg > rBox){ h = w / rImg; } else { w = h * rImg; }
+      } else { // cover
+        if(rImg > rBox){ w = h * rImg; } else { h = w / rImg; }
+      }
+      const x = margin + (boxW - w) / 2;
+      const y = margin + (boxH - h) / 2;
+
+      // Draw onto canvas to control quality/format
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w * 8)); // 8 px per mm ≈ 203 dpi
+      canvas.height = Math.max(1, Math.round(h * 8));
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+
+      // For cover mode when image is smaller than target, we upscale (browser smoothing)
+      // Draw source into target box
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+      const q = Math.min(0.99, Math.max(0.4, Number($quality.value)/100));
+      const dataUrl = canvas.toDataURL('image/jpeg', q);
+      doc.addImage(dataUrl, 'JPEG', x, y, w, h, undefined, 'FAST');
+
+      // progress
+      const pct = Math.round(((index+1) / state.files.length) * 100);
+      $bar.style.width = pct + '%';
+
+      // Cleanup bitmap if possible
+      if('close' in bitmap && typeof bitmap.close === 'function') bitmap.close();
+    }
+  // --- PWA: register service worker ---
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(err => console.warn('SW register failed:', err));
+      });
+    }
+  </script>
+
+  <!-- \u2193\u2193\u2193  PWA templates to place as separate files in your hosting  \u2193\u2193\u2193 -->
+  <!-- File: /manifest.webmanifest -->
+  <script type="application/json" id="_manifest_template">{
+    "name": "Image to PDF",
+    "short_name": "Img2PDF",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#0b1020",
+    "theme_color": "#0b1020",
+    "description": "Конвертация изображений в PDF прямо в браузере.",
+    "icons": [
+      { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+      { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+      { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+  }</script>
+
+  <!-- File: /sw.js -->
+  <script type="text/plain" id="_sw_template">/* Simple offline cache */
+const CACHE = 'img2pdf-v1';
+const ASSETS = [
+  '/',
+  '/index.html', // rename this file to index.html at deploy
+  'https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js'
+];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));
+  self.clients.claim();
+});
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET') return; 
+  // Network-first for HTML, cache-first for others
+  if (url.pathname.endsWith('/') || url.pathname.endsWith('.html')) {
+    e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c=>c.put(e.request, copy)); return r; }).catch(()=>caches.match(e.request)));
+  } else {
+    e.respondWith(caches.match(e.request).then(cached => cached || fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c=>c.put(e.request, copy)); return r; })));
+  }
+});
+</script>
+
+  <!-- Helper: copy & create files when deploying. Not executed at runtime. -->
+</body>
+</html>
